@@ -5,6 +5,7 @@ package provider
 
 import (
 	"context"
+	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -16,8 +17,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-
-	"golang.org/x/crypto/pbkdf2"
 )
 
 var _ datasource.DataSource = &KeyDataSource{}
@@ -170,13 +169,20 @@ func (d *KeyDataSource) Read(
 		return
 	}
 
-	key := pbkdf2.Key(
-		[]byte(password),
+	key, err := pbkdf2.Key(
+		hashFunction,
+		password,
 		salt,
 		iterations,
 		keyLength,
-		hashFunction,
 	)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"PBKDF2 Error",
+			fmt.Sprintf("error generating key: %s", err),
+		)
+		return
+	}
 
 	key64 := base64.StdEncoding.EncodeToString(key)
 	data.Key = types.StringValue(key64)
